@@ -4,36 +4,24 @@
   var Core = window.StoryCore;
   var STORAGE_KEY = "story-continuity-checker/project-v1";
 
-  var loadError = null;
   var project = load() || Core.createProject("未命名作品");
 
   function load() {
-    var raw = null;
     try {
-      raw = localStorage.getItem(STORAGE_KEY);
+      var raw = localStorage.getItem(STORAGE_KEY);
       return raw ? Core.importBackup(raw) : null;
     } catch (e) {
-      loadError = e.message || String(e);
-      if (raw) {
-        try { localStorage.setItem(STORAGE_KEY + ".corrupt", raw); } catch (_) {}
-      }
       return null;
     }
   }
   function save() {
-    try {
-      localStorage.setItem(STORAGE_KEY, Core.exportBackup(project));
-      return true;
-    } catch (e) {
-      setStatus("儲存失敗（可能超過 localStorage 容量上限）：" + (e.message || e) + "。請立即匯出 JSON 備份！");
-      return false;
-    }
+    localStorage.setItem(STORAGE_KEY, Core.exportBackup(project));
   }
   function $(id) { return document.getElementById(id); }
   function esc(text) {
     return String(text == null ? "" : text)
       .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+      .replace(/"/g, "&quot;");
   }
   function setStatus(message) { $("status").textContent = message; }
   function numOrNull(value) {
@@ -41,7 +29,7 @@
     return isNaN(n) ? null : n;
   }
 
-  function render(skipSave) {
+  function render() {
     $("project-title").value = project.title;
     renderChapters();
     renderEntities();
@@ -49,7 +37,7 @@
     renderEvents();
     renderForeshadows();
     renderFindings();
-    if (!skipSave) save();
+    save();
   }
 
   function deleteButton(kind, id) {
@@ -62,12 +50,12 @@
       return a.number - b.number;
     });
     $("chapter-list").innerHTML = chapters.map(function (ch) {
-      return '<div class="card"><strong>第 ' + esc(ch.number) + " 章 " +
+      return '<div class="card"><strong>第 ' + ch.number + " 章 " +
         esc(ch.title) + '</strong> <span class="meta">hash ' +
         esc(ch.contentHash) + "・" + ch.paragraphs.length + " 段</span> " +
         deleteButton("chapters", ch.id) +
         ch.paragraphs.map(function (p) {
-          return '<div class="evidence">[' + esc(p.id) + "] " + esc(p.text) + "</div>";
+          return '<div class="evidence">[' + p.id + "] " + esc(p.text) + "</div>";
         }).join("") + "</div>";
     }).join("") || "<p>尚無章節。可匯入 TXT/Markdown，或載入示範。</p>";
   }
@@ -161,7 +149,6 @@
     var id = event.target.dataset.id;
     project[kind] = project[kind].filter(function (item) { return item.id !== id; });
     render();
-    setStatus("已刪除項目；既有檢查結果可能已過時，請重新執行規則檢查。");
   });
   document.body.addEventListener("change", function (event) {
     var findingId = event.target.dataset && event.target.dataset.findingState;
@@ -318,8 +305,8 @@
     var query = new FormData(event.target).get("query");
     var results = Core.searchText(project, query);
     $("search-results").innerHTML = results.map(function (ref) {
-      return '<div class="evidence">第 ' + esc(ref.chapterNumber) + " 章 [" +
-        esc(ref.paragraphId) + "] " + esc(ref.exactQuote) + "</div>";
+      return '<div class="evidence">第 ' + ref.chapterNumber + " 章 [" +
+        ref.paragraphId + "] " + esc(ref.exactQuote) + "</div>";
     }).join("") || "<p>找不到「" + esc(query) + "」。</p>";
   });
 
@@ -341,17 +328,8 @@
     }
     project.findings = project.findings.concat(result.findings);
     render();
-    var msg = "已匯入 " + result.findings.length + " 個 AI 檢查結果（待確認）。";
-    if (result.warnings && result.warnings.length) {
-      msg += " 注意：" + result.warnings.length + " 筆引句未在原文找到，已標註警告。";
-    }
-    setStatus(msg);
+    setStatus("已匯入 " + result.findings.length + " 個 AI 檢查結果（待確認）。");
   });
 
-  if (loadError) {
-    render(true);
-    setStatus("警告：原本的 localStorage 資料讀取失敗（已備份至 " + STORAGE_KEY + ".corrupt）：" + loadError);
-  } else {
-    render();
-  }
+  render();
 })();

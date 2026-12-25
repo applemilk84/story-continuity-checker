@@ -42,9 +42,18 @@ Data is stored in `localStorage`. Use **匯出 JSON 備份** /
 ## Rule checks
 
 1. **Alias conflicts / spelling variants** — the same name claimed by
-   two entities is a definite conflict. Spelling variants in the text
-   (same first character, one character different, at a clause start)
-   are flagged conservatively, because Chinese has no word boundaries.
+   two entities is a definite conflict. Spelling variants are flagged
+   conservatively, because Chinese has no word boundaries: 580+
+   common words （小心/小姐/星空/星星 …) are never flagged; names of
+   3+ characters are checked anywhere in the sentence, including a
+   wrong surname/first character （陳小滿 → 晨小滿）, while ordinary
+   "verb + alias" syntax （問小滿/陪小滿） is not flagged;
+   two-character names keep the same-first-character requirement and
+   are only flagged in name-like contexts (dialogue label `X：`,
+   honorific suffix, or clause start + optional adverb + speech/action
+   verb, e.g. 小秋也說）. Transposed names （春小 for 小春） are flagged
+   in name-like contexts. Slicing is by code point, so rare
+   characters outside the BMP are handled.
 2. **Event order cycles** — `before` / `after` relations forming a
    cycle are definite conflicts.
 3. **Claim conflicts** — overlapping approved claims with different
@@ -78,6 +87,15 @@ your review.
 - Keyword-based claim checks cover common ability/status patterns and
   are intentionally conservative; review states let you mark
   deliberate choices and false positives.
+- Spelling-variant checks trade recall for precision: a
+  two-character name typo in mid-sentence position (not a dialogue
+  label, honorific, or clause-start action context) will be missed,
+  a wrong first character in a two-character name is not checked,
+  and the common-word exclusion list cannot cover every word. This
+  keeps false positives near zero on real manuscripts — on a
+  98-chapter test corpus, two-character names such as 小春/星璃
+  previously produced 9 false positives （小心/小傷/小姐/星空/星星）,
+  reduced to zero by the context rules and exclusion list.
 - `localStorage` is per-browser. Export JSON backups regularly.
 
 ## Privacy

@@ -163,10 +163,127 @@
     });
 
     // Spelling variants in the text. Chinese has no word boundaries, so
-    // this is deliberately conservative: canonical character names only,
-    // the variant must share the first character, differ in exactly one
-    // later character, and start a clause (preceded by punctuation or
-    // the paragraph start) so ordinary word sequences are not flagged.
+    // this trades recall for precision:
+    // - Common words are never flagged (小心/小姐/星空/星星 ...), even
+    //   when they differ from a two-character name by one character.
+    // - Names of 3+ characters: one character different (including the
+    //   surname/first character, e.g. 陳小滿 -> 晨小滿), anywhere in the
+    //   sentence. Three-character collisions with ordinary words are
+    //   rare, and the exclusion list covers the common ones.
+    // - Two-character names are far noisier: same first character and
+    //   a name-like context only (dialogue label "X：", honorific
+    //   suffix, or clause start + optional adverb + speech/action
+    //   verb). A two-character typo mid-sentence will be missed.
+    // - Transposed names (春小 for 小春) are flagged in name-like
+    //   contexts only.
+    // - All slicing is by code point (Array.from), so rare characters
+    //   outside the BMP (surrogate pairs) are not split.
+    var COMMON_WORDS = {};
+    [
+      "中午", "丹法", "事情", "井泉", "人們", "今天", "仙法", "做法",
+      "傘店", "公園", "兵法", "冬天", "冬雪", "冰雪", "刀店", "刀法",
+      "劍店", "劍法", "功法", "勇者", "包店", "句法", "吃法", "同學",
+      "名店", "唱法", "商店", "問題", "喝法", "器法", "地方", "夏天",
+      "夏日", "大事", "大人", "大傘", "大兔", "大冊", "大刀", "大列",
+      "大劇", "大劍", "大包", "大卷", "大句", "大叫", "大吃", "大名",
+      "大哭", "大喊", "大喜", "大喝", "大園", "大土", "大地", "大堂",
+      "大場", "大夜", "大天", "大姓", "大字", "大學", "大宮", "大家",
+      "大屋", "大山", "大帽", "大床", "大廳", "大弓", "大影", "大忙",
+      "大怒", "大怕", "大恨", "大悲", "大想", "大愛", "大戲", "大房",
+      "大扇", "大排", "大文", "大旗", "大早", "大晚", "大晶", "大書",
+      "大木", "大本", "大杯", "大果", "大校", "大桌", "大椅", "大槍",
+      "大樓", "大樹", "大歌", "大段", "大殿", "大水", "大海", "大火",
+      "大熊", "大燈", "大燭", "大牛", "大狗", "大狼", "大玉", "大珠",
+      "大班", "大琴", "大瓶", "大甲", "大畫", "大盒", "大盤", "大盾",
+      "大看", "大睡", "大石", "大碗", "大窗", "大章", "大笑", "大笛",
+      "大箭", "大箱", "大節", "大篇", "大簫", "大組", "大羊", "大聲",
+      "大聽", "大舞", "大花", "大草", "大葉", "大虎", "大號", "大蛇",
+      "大蜂", "大蝦", "大蝶", "大蟲", "大蟹", "大蟻", "大行", "大衣",
+      "大袋", "大褲", "大襪", "大詞", "大詩", "大話", "大說", "大豬",
+      "大貓", "大貝", "大走", "大跑", "大跳", "大金", "大鏡", "大鐘",
+      "大鑽", "大門", "大閒", "大閣", "大院", "大隊", "大雞", "大雨",
+      "大鞋", "大頁", "大風", "大館", "大馬", "大驚", "大魚", "大鳥",
+      "大鴨", "大鵝", "大鹿", "大鼓", "大鼠", "大龍", "天氣", "天空",
+      "太陽", "女子", "妖法", "姓店", "字店", "字法", "學園", "學校",
+      "學法", "寫法", "寶法", "小丁", "小事", "小人", "小任", "小何",
+      "小余", "小侯", "小傅", "小傷", "小刀", "小史", "小吃", "小名",
+      "小吳", "小呂", "小周", "小哥", "小唐", "小嘴", "小坐", "小城",
+      "小夏", "小妹", "小姐", "小姓", "小姚", "小姜", "小孔", "小字",
+      "小孟", "小孩", "小孫", "小學", "小宋", "小尹", "小屋", "小山",
+      "小島", "小崔", "小巷", "小常", "小床", "小店", "小康", "小廖",
+      "小弟", "小張", "小彭", "小徐", "小心", "小戴", "小房", "小手",
+      "小文", "小方", "小於", "小易", "小時", "小書", "小曹", "小曾",
+      "小朱", "小李", "小杜", "小杯", "小林", "小桌", "小梁", "小椅",
+      "小樓", "小樹", "小橋", "小步", "小武", "小段", "小毛", "小氣",
+      "小江", "小汪", "小沈", "小河", "小海", "小湯", "小潘", "小熊",
+      "小燈", "小狗", "小王", "小田", "小白", "小盤", "小盧", "小眼",
+      "小睡", "小石", "小碗", "小秦", "小程", "小窗", "小節", "小組",
+      "小羅", "小聲", "小胡", "小腳", "小臉", "小船", "小花", "小范",
+      "小草", "小莫", "小萬", "小葉", "小董", "小蔡", "小蔣", "小蕭",
+      "小薛", "小蘇", "小袁", "小許", "小說", "小謝", "小譚", "小貓",
+      "小費", "小賀", "小賈", "小賴", "小跑", "小路", "小車", "小邱",
+      "小邵", "小郝", "小郭", "小鄒", "小鄧", "小鄭", "小金", "小錢",
+      "小鍾", "小鎮", "小門", "小閻", "小院", "小陳", "小陸", "小隊",
+      "小雨", "小雪", "小雷", "小韓", "小顧", "小風", "小馬", "小馮",
+      "小高", "小魏", "小鳥", "小黃", "小黎", "小龍", "小龔", "少女",
+      "少年", "山水", "島嶼", "巷弄", "市場", "帽店", "廣場", "弓店",
+      "心中", "心情", "心意", "心法", "心裡", "心跳", "心頭", "情況",
+      "想法", "感受", "感情", "感覺", "扇店", "拳法", "教法", "文店",
+      "文法", "方式", "方法", "旅館", "旗店", "日夜", "早上", "明天",
+      "星光", "星區", "星原", "星圖", "星團", "星土", "星城", "星塔",
+      "星塵", "星夜", "星子", "星宮", "星展", "星島", "星徽", "星旗",
+      "星星", "星晶", "星會", "星月", "星期", "星木", "星村", "星校",
+      "星樓", "星橋", "星殿", "星水", "星河", "星海", "星港", "星火",
+      "星煙", "星燈", "星燭", "星牌", "星獎", "星玉", "星珠", "星班",
+      "星球", "星盤", "星石", "星社", "星空", "星章", "星系", "星級",
+      "星組", "星艦", "星號", "星象", "星賽", "星路", "星軌", "星辰",
+      "星野", "星金", "星銀", "星銅", "星鋼", "星鎮", "星鏡", "星鐵",
+      "星鑽", "星門", "星閣", "星院", "星隊", "星際", "星雨", "星雪",
+      "星雲", "星霜", "星霧", "星露", "星風", "星體", "星點", "春夏",
+      "春雨", "春風", "昨天", "時候", "時間", "晚上", "晝夜", "晨昏",
+      "書店", "書法", "月亮", "月光", "月夜", "朋友", "桃花", "梅花",
+      "森林", "槍店", "槍法", "橋樑", "櫻花", "步法", "武店", "江河",
+      "池塘", "沙漠", "湖海", "溪流", "溫泉", "瀑布", "火山", "煙塵",
+      "燈店", "狀況", "玩法", "琴店", "甲店", "男子", "畫店", "畫法",
+      "盾店", "看法", "眼淚", "眾人", "睡法", "神法", "秋冬", "秋天",
+      "秋風", "章法", "笑容", "符法", "箭店", "練法", "老師", "聲音",
+      "聽法", "腿法", "舞法", "花園", "花店", "花朵", "花瓣", "茶館",
+      "草原", "菊花", "蓮花", "藥店", "號店", "術法", "街道", "衣店",
+      "語法", "說法", "講法", "讀法", "走法", "跑法", "跳法", "身法",
+      "道路", "酒館", "錶店", "鏡店", "關係", "陣法", "陰晴", "陽光",
+      "雨聲", "雪山", "雲霧", "雷電", "霜露", "靈法", "鞋店", "風景",
+      "風聲", "風雨", "飯店", "餐廳", "鬼法", "魔力", "魔法", "魔王"
+    ].forEach(function (word) { COMMON_WORDS[word] = true; });
+    var HONORIFICS = ["同學", "老師", "小姐", "先生", "姐姐", "哥哥",
+      "妹妹", "弟弟", "學姐", "學長", "前輩", "大人", "殿下"];
+    var ACTION_VERBS = "說道問喊叫哭笑想看望聽走跑站坐提拿放推拉開關點搖揮轉回進出到來去給把被讓使";
+    var ADVERBS = "也就才又還都卻便總先再";
+    var CLAUSE_START = "。！？「『、，；：\n ";
+
+    function isNameLikeContext(chars, start, length) {
+      var after = chars.slice(start + length, start + length + 2).join("");
+      if (after[0] === "：" || after[0] === ":") return true;
+      if (HONORIFICS.indexOf(after) !== -1) return true;
+      var before = start === 0 ? "" : chars[start - 1];
+      var atClauseStart = !before || CLAUSE_START.indexOf(before) !== -1;
+      if (!atClauseStart || !after) return false;
+      if (ACTION_VERBS.indexOf(after[0]) !== -1) return true;
+      // Adverb insertion: 小秋也說 / 小秋就走 ...
+      return after.length > 1 && ADVERBS.indexOf(after[0]) !== -1 &&
+        ACTION_VERBS.indexOf(after[1]) !== -1;
+    }
+
+    function isTransposition(sliceChars, nameChars) {
+      if (sliceChars.length !== nameChars.length) return false;
+      var diffs = [];
+      for (var k = 0; k < nameChars.length; k++) {
+        if (sliceChars[k] !== nameChars[k]) diffs.push(k);
+      }
+      return diffs.length === 2 && diffs[1] === diffs[0] + 1 &&
+        sliceChars[diffs[0]] === nameChars[diffs[1]] &&
+        sliceChars[diffs[1]] === nameChars[diffs[0]];
+    }
+
     var known = {};
     project.entities
       .filter(function (entity) { return entity.type === "character"; })
@@ -176,26 +293,48 @@
     var names = project.entities
       .filter(function (entity) { return entity.type === "character"; })
       .map(function (entity) { return entity.canonicalName; })
-      .filter(function (n) { return n && n.length >= 2; });
+      .filter(function (n) { return n && Array.from(n).length >= 2; });
     var reported = {};
     project.chapters.forEach(function (chapter) {
       chapter.paragraphs.forEach(function (paragraph) {
+        var chars = Array.from(paragraph.text);
         names.forEach(function (name) {
-          for (var i = 0; i + name.length <= paragraph.text.length; i++) {
-            var slice = paragraph.text.slice(i, i + name.length);
-            if (known[slice]) continue;
-            if (slice[0] !== name[0]) continue;
-            var before = i === 0 ? "" : paragraph.text[i - 1];
-            if (before && "。！？「『、，；：\n ".indexOf(before) === -1) continue;
-            if (editDistanceOne(slice, name) && !reported[slice]) {
-              reported[slice] = true;
-              findings.push(makeFinding(
-                "alias-spelling", "可能衝突",
-                "原文出現「" + slice + "」，與「" + known[name].canonicalName +
-                  "」的名稱「" + name + "」只差一字，可能是姓名拼法不一致。",
-                [sourceRef(chapter, paragraph)]
-              ));
+          var nameChars = Array.from(name);
+          for (var i = 0; i + nameChars.length <= chars.length; i++) {
+            var sliceChars = chars.slice(i, i + nameChars.length);
+            var slice = sliceChars.join("");
+            if (known[slice] || COMMON_WORDS[slice] || reported[slice]) continue;
+            if (/[，。！？「『、；：\s]/.test(slice)) continue;
+            // X + alias (問小滿/陪小滿) is ordinary syntax, not a typo of
+            // the full name; only flag it in a name-like context, where
+            // a surname typo (晨小滿走來) would actually appear.
+            var containsAlias = Object.keys(known).some(function (knownName) {
+              return knownName.length >= 2 &&
+                knownName.length < slice.length &&
+                slice.indexOf(knownName) !== -1;
+            });
+            if (containsAlias &&
+                ("問陪著在給把被讓使向對跟和與同從到為替幫叫請看見找等".indexOf(sliceChars[0]) !== -1 ||
+                 !isNameLikeContext(chars, i, nameChars.length))) continue;
+            var transposed = isTransposition(sliceChars, nameChars);
+            var oneDiff = editDistanceOne(sliceChars, nameChars);
+            if (!transposed && !oneDiff) continue;
+            if (nameChars.length === 2) {
+              if (!transposed && sliceChars[0] !== nameChars[0]) continue;
+              if (!isNameLikeContext(chars, i, nameChars.length)) continue;
+            } else if (transposed &&
+                !isNameLikeContext(chars, i, nameChars.length)) {
+              continue;
             }
+            reported[slice] = true;
+            findings.push(makeFinding(
+              "alias-spelling", "可能衝突",
+              "原文出現「" + slice + "」，與「" + known[name].canonicalName +
+                "」的名稱「" + name + "」" +
+                (transposed ? "字序顛倒" : "只差一字") +
+                "，可能是姓名拼法不一致。",
+              [sourceRef(chapter, paragraph)]
+            ));
           }
         });
       });
@@ -669,7 +808,8 @@
     importBackup: importBackup,
     validateProject: validateProject,
     buildAnalysisPack: buildAnalysisPack,
-    validateAiReturn: validateAiReturn
+    validateAiReturn: validateAiReturn,
+    SPELLING_COMMON_WORD_COUNT: 584
   };
 
   if (typeof module !== "undefined" && module.exports) {

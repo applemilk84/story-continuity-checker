@@ -219,3 +219,120 @@ test("AI return quote verification flags fabricated quotes", () => {
   assert.ok(!res.findings[0].explanation.includes("警告"));
   assert.ok(res.findings[1].explanation.includes("引句未在原文找到"));
 });
+
+test("two-character names do not flag common words as spelling variants", () => {
+  const project = Core.createProject("academy-like");
+  project.entities = [
+    { id: "koharu", type: "character", canonicalName: "小春", aliases: ["Koharu"] },
+    { id: "seiri", type: "character", canonicalName: "星璃", aliases: ["Seiri"] }
+  ];
+  project.chapters = [
+    Core.makeChapter(1, "一",
+      "小心，地板很滑。小姐，請往這邊走。\n\n" +
+      "星空下，星星閃爍。小傷不要緊，小聲一點。\n\n" +
+      "小春端著麵包走來，星璃在舞台上唱歌。")
+  ];
+  const spelling = Core.checkAliases(project)
+    .filter((f) => f.ruleId === "alias-spelling");
+  assert.deepEqual(spelling, []);
+});
+
+test("two-character typo in a name-like context is still flagged", () => {
+  const project = Core.createProject("t");
+  project.entities = [
+    { id: "koharu", type: "character", canonicalName: "小春", aliases: [] }
+  ];
+  project.chapters = [
+    Core.makeChapter(1, "一", "小秋：「早安，今天的麵包烤好了。」")
+  ];
+  const spelling = Core.checkAliases(project)
+    .filter((f) => f.ruleId === "alias-spelling");
+  assert.equal(spelling.length, 1);
+  assert.ok(spelling[0].explanation.includes("小秋"));
+});
+
+test("three-character name typo is still flagged", () => {
+  const project = Core.createProject("t");
+  project.entities = [
+    { id: "xiaoman", type: "character", canonicalName: "林小滿", aliases: ["小滿"] }
+  ];
+  project.chapters = [
+    Core.makeChapter(1, "一", "林小漫提著燈走進倉庫。")
+  ];
+  const spelling = Core.checkAliases(project)
+    .filter((f) => f.ruleId === "alias-spelling");
+  assert.equal(spelling.length, 1);
+  assert.ok(spelling[0].explanation.includes("林小漫"));
+});
+
+function spellingFindings(project) {
+  return Core.checkAliases(project)
+    .filter((f) => f.ruleId === "alias-spelling");
+}
+
+test("three-character surname typo is flagged, alias syntax is not", () => {
+  const project = Core.createProject("t");
+  project.entities = [
+    { id: "a", type: "character", canonicalName: "陳小滿", aliases: ["小滿"] }
+  ];
+  project.chapters = [
+    Core.makeChapter(1, "一", "晨小滿走進教室。她問小滿要不要一起去，陪小滿走到門口。")
+  ];
+  const findings = spellingFindings(project);
+  assert.equal(findings.length, 1);
+  assert.ok(findings[0].explanation.includes("晨小滿"));
+});
+
+test("three-character typo mid-sentence is flagged", () => {
+  const project = Core.createProject("t");
+  project.entities = [
+    { id: "a", type: "character", canonicalName: "林小滿", aliases: ["小滿"] }
+  ];
+  project.chapters = [
+    Core.makeChapter(1, "一", "她把信交給林小漫，轉身離開。")
+  ];
+  const findings = spellingFindings(project);
+  assert.equal(findings.length, 1);
+  assert.ok(findings[0].explanation.includes("林小漫"));
+});
+
+test("adverb insertion keeps two-character name context", () => {
+  const project = Core.createProject("t");
+  project.entities = [
+    { id: "a", type: "character", canonicalName: "小春", aliases: [] }
+  ];
+  project.chapters = [
+    Core.makeChapter(1, "一", "小秋也說今天的麵包很好吃。")
+  ];
+  assert.equal(spellingFindings(project).length, 1);
+});
+
+test("transposed name in dialogue label is flagged", () => {
+  const project = Core.createProject("t");
+  project.entities = [
+    { id: "a", type: "character", canonicalName: "小春", aliases: [] }
+  ];
+  project.chapters = [
+    Core.makeChapter(1, "一", "春小：「早安。」春天到了，春小麥長得很好。")
+  ];
+  const findings = spellingFindings(project);
+  assert.equal(findings.length, 1);
+  assert.ok(findings[0].explanation.includes("字序顛倒"));
+});
+
+test("surrogate-pair characters are sliced by code point", () => {
+  const project = Core.createProject("t");
+  project.entities = [
+    { id: "a", type: "character", canonicalName: "\u{20BB7}田郎", aliases: [] }
+  ];
+  project.chapters = [
+    Core.makeChapter(1, "一", "她看見\u{20BB7}田朗站在門口。")
+  ];
+  const findings = spellingFindings(project);
+  assert.equal(findings.length, 1);
+  assert.ok(findings[0].explanation.includes("\u{20BB7}田朗"));
+});
+
+test("common-word exclusion list covers 300+ words", () => {
+  assert.ok(Core.SPELLING_COMMON_WORD_COUNT >= 300);
+});

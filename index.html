@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>story-continuity-checker — 長篇小說劇情連貫性檢查</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header>
+  <h1>story-continuity-checker</h1>
+  <p>長篇小說劇情連貫性檢查（本機優先，原文不離開這台裝置）</p>
+  <div class="toolbar">
+    <input id="project-title" type="text" aria-label="作品名稱">
+    <button id="btn-sample" type="button">載入 10 話示範</button>
+    <button id="btn-check" type="button">執行規則檢查</button>
+    <button id="btn-export" type="button">匯出 JSON 備份</button>
+    <label class="file-btn">匯入備份
+      <input id="import-backup" type="file" accept=".json,application/json" hidden>
+    </label>
+  </div>
+  <p id="status" role="status"></p>
+</header>
+
+<nav id="tabs">
+  <button data-tab="chapters" class="active" type="button">章節</button>
+  <button data-tab="entities" type="button">實體</button>
+  <button data-tab="claims" type="button">主張 Claim</button>
+  <button data-tab="events" type="button">事件</button>
+  <button data-tab="foreshadows" type="button">伏筆</button>
+  <button data-tab="findings" type="button">檢查結果</button>
+  <button data-tab="search" type="button">搜尋</button>
+  <button data-tab="ai" type="button">AI 分析包</button>
+</nav>
+
+<main>
+  <section id="tab-chapters" class="tab active">
+    <h2>章節</h2>
+    <label class="file-btn">匯入 TXT / Markdown（可多檔）
+      <input id="import-chapters" type="file" accept=".txt,.md,text/plain" multiple hidden>
+    </label>
+    <form id="chapter-form">
+      <input name="number" type="number" min="1" placeholder="章號" required>
+      <input name="title" type="text" placeholder="標題">
+      <textarea name="rawText" rows="6" placeholder="章節原文（段落以空行分隔）" required></textarea>
+      <button type="submit">新增章節</button>
+    </form>
+    <div id="chapter-list"></div>
+  </section>
+
+  <section id="tab-entities" class="tab">
+    <h2>實體 Entity（角色／道具／地點／勢力／概念）</h2>
+    <form id="entity-form">
+      <select name="type">
+        <option value="character">character 角色</option>
+        <option value="item">item 道具</option>
+        <option value="place">place 地點</option>
+        <option value="faction">faction 勢力</option>
+        <option value="concept">concept 概念</option>
+      </select>
+      <input name="canonicalName" type="text" placeholder="正式名稱" required>
+      <input name="aliases" type="text" placeholder="別名（逗號分隔）">
+      <button type="submit">新增實體</button>
+    </form>
+    <div id="entity-list"></div>
+  </section>
+
+  <section id="tab-claims" class="tab">
+    <h2>主張 Claim（時段主張，不是現在值）</h2>
+    <form id="claim-form">
+      <select name="entityId" id="claim-entity"></select>
+      <input name="propertyKey" type="text" placeholder="屬性，如 ability:swimming" required>
+      <input name="value" type="text" placeholder="值，如 不會游泳" required>
+      <input name="validFrom" type="number" min="1" placeholder="起始章">
+      <input name="validTo" type="number" min="1" placeholder="結束章（空=至今）">
+      <select name="status">
+        <option value="approved">approved</option>
+        <option value="pending">pending</option>
+        <option value="rejected">rejected</option>
+        <option value="superseded">superseded</option>
+      </select>
+      <button type="submit">新增主張</button>
+    </form>
+    <div id="claim-list"></div>
+  </section>
+
+  <section id="tab-events" class="tab">
+    <h2>事件 Event</h2>
+    <form id="event-form">
+      <input name="title" type="text" placeholder="事件標題" required>
+      <input name="chapterNumber" type="number" min="1" placeholder="章號">
+      <input name="participants" type="text" placeholder="參與實體名稱（逗號分隔）">
+      <input name="tags" type="text" placeholder="標籤，如 learning">
+      <button type="submit">新增事件</button>
+    </form>
+    <p class="hint">before/after 關係可在匯出 JSON 中編輯，或於示範資料查看格式。</p>
+    <div id="event-list"></div>
+  </section>
+
+  <section id="tab-foreshadows" class="tab">
+    <h2>伏筆 Foreshadow</h2>
+    <form id="foreshadow-form">
+      <input name="title" type="text" placeholder="伏筆標題" required>
+      <input name="plantedChapter" type="number" min="1" placeholder="埋設章" required>
+      <input name="expectedPayoffChapter" type="number" min="1" placeholder="預計回收章（可空）">
+      <select name="status">
+        <option>未回收</option><option>部分</option><option>已回收</option>
+        <option>取消</option><option>刻意開放</option>
+      </select>
+      <button type="submit">新增伏筆</button>
+    </form>
+    <div id="foreshadow-list"></div>
+  </section>
+
+  <section id="tab-findings" class="tab">
+    <h2>檢查結果 Finding</h2>
+    <div id="finding-list"></div>
+  </section>
+
+  <section id="tab-search" class="tab">
+    <h2>搜尋角色與原文</h2>
+    <form id="search-form">
+      <input name="query" type="text" placeholder="關鍵字或角色名" required>
+      <button type="submit">搜尋</button>
+    </form>
+    <div id="search-results"></div>
+  </section>
+
+  <section id="tab-ai" class="tab">
+    <h2>手動 AI 分析包</h2>
+    <p>把選定章節＋相關 Claim＋伏筆整理成可複製文字，貼給任何 AI；
+       回傳 JSON 貼回下方驗證後加入檢查結果。本工具不串接 AI API。</p>
+    <input id="ai-chapters" type="text" placeholder="章號（逗號分隔，空=全部）">
+    <button id="btn-ai-pack" type="button">產生分析包</button>
+    <textarea id="ai-pack" rows="14" readonly></textarea>
+    <textarea id="ai-return" rows="8" placeholder="貼上 AI 回傳的 JSON"></textarea>
+    <button id="btn-ai-import" type="button">驗證並匯入回傳</button>
+  </section>
+</main>
+
+<script src="core.js"></script>
+<script src="sample.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

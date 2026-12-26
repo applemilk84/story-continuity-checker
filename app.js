@@ -4,7 +4,14 @@
   var Core = window.StoryCore;
   var STORAGE_KEY = "story-continuity-checker/project-v1";
 
-  var project = load() || Core.createProject("未命名作品");
+  var isDemo = new URLSearchParams(window.location.search).get("demo") === "1";
+  var project = isDemo ? makeDemo() : load() || Core.createProject("未命名作品");
+
+  function makeDemo() {
+    var sample = window.StorySample.buildSampleProject(Core);
+    sample.findings = Core.runChecks(sample);
+    return sample;
+  }
 
   function load() {
     try {
@@ -15,7 +22,7 @@
     }
   }
   function save() {
-    localStorage.setItem(STORAGE_KEY, Core.exportBackup(project));
+    if (!isDemo) localStorage.setItem(STORAGE_KEY, Core.exportBackup(project));
   }
   function $(id) { return document.getElementById(id); }
   function esc(text) {
@@ -164,13 +171,24 @@
     save();
   });
 
-  $("btn-sample").addEventListener("click", function () {
-    project = window.StorySample.buildSampleProject(Core);
-    project.findings = Core.runChecks(project);
-    render();
+  function announceDemo() {
     setStatus("已載入 10 話示範並執行檢查：共 " + project.findings.length +
       " 個結果（刻意矛盾、合法變化與回憶豁免都在裡面）。");
-  });
+  }
+
+  if (isDemo) {
+    $("btn-sample").hidden = true;
+    $("btn-demo-reset").hidden = false;
+    $("btn-demo-exit").hidden = false;
+    $("demo-notice").hidden = false;
+    document.title = "示範模式 — " + document.title;
+    $("btn-demo-reset").addEventListener("click", function () {
+      if (!window.confirm("重設示範？本分頁的修改將被清除；你的正式作品不受影響。")) return;
+      project = makeDemo();
+      render();
+      announceDemo();
+    });
+  }
 
   $("btn-check").addEventListener("click", function () {
     project.findings = Core.runChecks(project);
@@ -182,7 +200,7 @@
     var blob = new Blob([Core.exportBackup(project)], { type: "application/json" });
     var link = document.createElement("a");
     link.href = URL.createObjectURL(blob);
-    link.download = "story-continuity-backup.json";
+    link.download = isDemo ? "story-continuity-demo-backup.json" : "story-continuity-backup.json";
     link.click();
     URL.revokeObjectURL(link.href);
   });
@@ -332,4 +350,5 @@
   });
 
   render();
+  if (isDemo) announceDemo();
 })();

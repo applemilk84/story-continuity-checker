@@ -12,13 +12,16 @@
   <p>長篇小說劇情連貫性檢查（本機優先，原文不離開這台裝置）</p>
   <div class="toolbar">
     <input id="project-title" type="text" aria-label="作品名稱">
-    <button id="btn-sample" type="button">載入 10 話示範</button>
+    <a id="btn-sample" class="file-btn" href="?demo=1" target="_blank" rel="noopener">載入 10 話示範（新分頁）</a>
+    <button id="btn-demo-reset" type="button" hidden>重設示範</button>
+    <a id="btn-demo-exit" class="file-btn" href="?" hidden>返回我的作品</a>
     <button id="btn-check" type="button">執行規則檢查</button>
     <button id="btn-export" type="button">匯出 JSON 備份</button>
     <label class="file-btn">匯入備份
       <input id="import-backup" type="file" accept=".json,application/json" hidden>
     </label>
   </div>
+  <p id="demo-notice" class="demo-notice" hidden>獨立示範模式：本分頁不會讀取或覆蓋你儲存的作品。示範中的修改不會自動儲存；重新整理會重設示範。可直接關閉此分頁，回到原作品。</p>
   <p id="status" role="status"></p>
 </header>
 

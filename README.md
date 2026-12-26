@@ -13,7 +13,12 @@ leaves your machine.
 
 Open `index.html` in a browser (double-click works — no server or
 build step needed), then click **載入 10 話示範** to load the built-in
-10-chapter demo story and see the checks in action.
+10-chapter demo story in a separate tab and see the checks in action.
+The demo cannot read or overwrite the saved manuscript. Demo edits live
+only in that tab; refreshing resets the demo. Close the tab to return to
+your original work, or use its return link. Exports from the demo have
+a distinct filename. The normal workspace still saves to the existing
+localStorage key.
 
 Data is stored in `localStorage`. Use **匯出 JSON 備份** /
 **匯入備份** to back up or move a project.
